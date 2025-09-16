@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  # Weaviate Vector Database
+  weaviate:
+    image: semitechnologies/weaviate:1.21.0
+    container_name: alt-invest-weaviate
+    ports:
+      - "8080:8080"
+    environment:
+      QUERY_DEFAULTS_LIMIT: 25
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: 'true'
+      PERSISTENCE_DATA_PATH: '/var/lib/weaviate'
+      DEFAULT_VECTORIZER_MODULE: 'text2vec-openai'
+      ENABLE_MODULES: 'text2vec-openai,generative-openai'
+      CLUSTER_HOSTNAME: 'node1'
+    volumes:
+      - weaviate_data:/var/lib/weaviate
+    restart: unless-stopped
+
+  # Redis for caching and task queue
+  redis:
+    image: redis:7-alpine
+    container_name: alt-invest-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: alt-invest-postgres
+    environment:
+      POSTGRES_DB: alt_invest_db
+      POSTGRES_USER: alt_invest_user
+      POSTGRES_PASSWORD: alt_invest_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  # Main Application
+  app:
+    build: .
+    container_name: alt-invest-app
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - WEAVIATE_URL=http://weaviate:8080
+      - DATABASE_URL=postgresql://alt_invest_user:alt_invest_password@postgres:5432/alt_invest_db
+      - REDIS_URL=redis://redis:6379
+      - DEBUG=True
+      - LOG_LEVEL=INFO
+    depends_on:
+      - weaviate
+      - redis
+      - postgres
+    restart: unless-stopped
+    volumes:
+      - ./uploads:/app/uploads
+      - ./logs:/app/logs
+
+volumes:
+  weaviate_data:
+  redis_data:
+  postgres_data:
